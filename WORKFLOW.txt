@@ -1,0 +1,209 @@
+"""
+Complete workflow demonstration showing how corrections are reflected.
+"""
+
+print("""
+╔══════════════════════════════════════════════════════════════════════════════╗
+║             HANDWRITTEN TEXT RECOGNITION WITH ACTIVE LEARNING                ║
+║                 How Corrections Are Reflected Immediately                    ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ WORKFLOW: Upload → Correct → Re-upload                                       │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ STEP 1: USER UPLOADS IMAGE (First Time)                                    ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+    Upload "handwriting.jpg"
+           ↓
+    1. Compute image hash (perceptual fingerprint)
+       Image Hash: a1b2c3d4e5f6g7h8
+           ↓
+    2. Check IMAGE MEMORY table:
+       SELECT * WHERE hash matches
+       Result: NO MATCH (first time)
+           ↓
+    3. Run HTR model prediction:
+       Prediction: "Helo"
+           ↓
+    4. Show result to user
+       Text: "Helo"
+
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ STEP 2: USER CORRECTS TEXT                                                 ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+    User edits "Helo" → "Hello"
+           ↓
+    Clicks "Save Corrections"
+           ↓
+    1. Save to CORRECTIONS table:
+       original_text: "Helo"
+       corrected_text: "Hello"
+       
+    2. Save to IMAGE_MEMORY table:
+       image_hash: a1b2c3d4e5f6g7h8
+       corrected_text: "Hello"
+       
+    3. Update HISTORY:
+       text: "Hello" (updated)
+       
+    ✓ Correction is now in the database!
+
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ STEP 3: USER UPLOADS SAME/SIMILAR IMAGE (Second Time)                      ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+    Upload "handwriting2.jpg" (same/similar image)
+           ↓
+    1. Compute image hash:
+       Image Hash: a1b2c3d4e5f6g7h8  (same or very close)
+           ↓
+    2. Check IMAGE MEMORY table:
+       🔍 SELECT * WHERE image_hash matches
+       ✓ MATCH FOUND!
+       
+       Database row:
+       {
+           image_hash: "a1b2c3d4e5f6g7h8",
+           corrected_text: "Hello"
+       }
+           ↓
+    3. Return corrected text IMMEDIATELY:
+       Text: "Hello"  ← From memory, not HTR!
+           ↓
+    4. Show to user:
+       ✓ Same correction as before!
+
+
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ BACKGROUND: ACTIVE LEARNING                                                ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+    After user makes 3+ corrections:
+           ↓
+    Background thread checks: should_retrain()?
+    Count corrections: 3+ ? YES!
+           ↓
+    Start model retraining:
+    - Load correction pairs from database
+    - Retrain CNN+LSTM+CTC model
+    - Save updated weights
+           ↓
+    Model now understands user's handwriting better!
+           ↓
+    Next time new (different) image is uploaded:
+    - HTR prediction is more accurate
+    - Model learned from corrections
+
+
+╔══════════════════════════════════════════════════════════════════════════════╗
+║ KEY POINTS:                                                                  ║
+║                                                                              ║
+║ ✓ Memory lookup happens FIRST before any prediction                         ║
+║ ✓ Same/similar images return memorized corrections instantly               ║
+║ ✓ System learns continuously from corrections                              ║
+║ ✓ Model improves for NEW images based on learned patterns                  ║
+║ ✓ Zero latency for repeated handwriting styles                             ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+
+DATABASE SCHEMA:
+═══════════════════════════════════════════════════════════════════════════════
+
+TABLE: corrections
+┌─────────────────────────────────────────────────────────────┐
+│ id INTEGER PRIMARY KEY                                      │
+│ history_id INTEGER                                          │
+│ user_id INTEGER                                             │
+│ original_text TEXT        ← What HTR/Tesseract predicted   │
+│ corrected_text TEXT       ← What user corrected it to      │
+│ created_at TEXT                                             │
+└─────────────────────────────────────────────────────────────┘
+Example:
+  id | original_text | corrected_text | ...
+  1  | "Helo"        | "Hello"        | ...
+  2  | "wrld"        | "world"        | ...
+  3  | "123"         | "1234"         | ...
+
+TABLE: image_memory
+┌─────────────────────────────────────────────────────────────┐
+│ id INTEGER PRIMARY KEY                                      │
+│ image_hash TEXT           ← Perceptual hash (hex string)    │
+│ hash_bits INTEGER         ← 64 bits for 8×8 hash           │
+│ corrected_text TEXT       ← What the corrected text is     │
+│ created_at TEXT                                             │
+└─────────────────────────────────────────────────────────────┘
+Example:
+  id | image_hash       | corrected_text | created_at
+  1  | a1b2c3d4e5f6g7  | "Hello"        | 2026-02-18...
+  2  | b2c3d4e5f6g7h8  | "world"        | 2026-02-18...
+  3  | c3d4e5f6g7h8i9  | "test"         | 2026-02-18...
+
+TABLE: model_retraining_log
+┌─────────────────────────────────────────────────────────────┐
+│ id INTEGER PRIMARY KEY                                      │
+│ timestamp TEXT            ← When retrained                  │
+│ num_corrections INTEGER   ← How many corrections used       │
+│ epochs INTEGER            ← Training epochs                 │
+│ notes TEXT                ← Activity log                    │
+└─────────────────────────────────────────────────────────────┘
+Example:
+  id | timestamp      | num_corrections | epochs | notes
+  1  | 2026-02-18...  | 3               | 1      | "Active learning..."
+  2  | 2026-02-18...  | 6               | 1      | "Active learning..."
+
+
+QUERYING THE SYSTEM:
+═══════════════════════════════════════════════════════════════════════════════
+
+# Check all user corrections
+SELECT * FROM corrections WHERE user_id = 1 ORDER BY created_at DESC;
+
+# Check memorized corrections
+SELECT corrected_text, COUNT(*) as hits FROM image_memory 
+GROUP BY corrected_text ORDER BY hits DESC;
+
+# Check model retraining history
+SELECT * FROM model_retraining_log ORDER BY timestamp DESC;
+
+# Find similar images by hash distance
+SELECT image_hash, corrected_text FROM image_memory 
+WHERE hash_bits = 64;
+
+
+CONFIGURATION:
+═══════════════════════════════════════════════════════════════════════════════
+
+export OCR_HASH_THRESHOLD=10    # Max hamming distance for match (0-64)
+export OCR_HASH_SIZE=8          # Hash dimension (8x8 = 64 bits)
+
+Lower threshold = stricter matching (fewer false positives)
+Higher threshold = looser matching (more matches but might be wrong)
+
+Example:
+  Threshold = 5:  Only nearly identical images match
+  Threshold = 10: Identical and very similar images match
+  Threshold = 15: Even somewhat different images might match
+
+
+TEST THE SYSTEM:
+═══════════════════════════════════════════════════════════════════════════════
+
+# Test image memory system
+python test_image_memory.py
+
+# Test HTR model
+python test_htr_model.py
+
+# Check database directly
+sqlite3 app.db "SELECT * FROM image_memory LIMIT 5;"
+sqlite3 app.db "SELECT * FROM corrections LIMIT 5;"
+
+
+═══════════════════════════════════════════════════════════════════════════════
+""")
